@@ -21,4 +21,9 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
   RENAME stop_dist
 )
+install(PROGRAMS
+  commissioning/motion/floor_stop.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME floor_stop
+)
 ament_package()
