@@ -7,6 +7,9 @@ install(FILES
   commissioning/ld06_bringup/filter_scan.py
   commissioning/ld06_bringup/ld06.yaml
   DESTINATION share/${PROJECT_NAME}/launch)
+install(DIRECTORY launch config
+  DESTINATION share/${PROJECT_NAME})
+
 install(DIRECTORY commissioning/oak_bringup/
   DESTINATION share/${PROJECT_NAME}/oak
   FILES_MATCHING PATTERN "*.py" PATTERN "*.yaml")

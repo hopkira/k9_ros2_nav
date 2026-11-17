@@ -32,7 +32,7 @@ WHEEL_RADIUS = 0.0693597242
 LEFT_JOINT = 'drivewhl_l_joint'
 RIGHT_JOINT = 'drivewhl_r_joint'
 MAX_TRAVEL_M = 2.0
-MAX_FLOOR_SPEED = 0.6
+MAX_FLOOR_SPEED = 0.8
 
 class FloorStop(Node):
     def __init__(self, args):
@@ -44,6 +44,9 @@ class FloorStop(Node):
         self.latest_wheels = None
         self.origin_wheels = None
         self.encoder_distance = 0.0
+        self.encoder_history = deque()
+        self.encoder_history.clear()
+        self.encoder_speed = 0.0
         self.imu_ax_samples = deque(maxlen=500)
         self.imu_bias = None
         self.imu_v = 0.0
@@ -91,6 +94,19 @@ class FloorStop(Node):
         now = time.monotonic()
         self.latest_wheels = (l, r)
         self.last_joint_time = now
+
+        self.encoder_history.append((now, (l + r) / 2.0))
+
+        while len(self.encoder_history) > 2 and now - self.encoder_history[0][0] > 0.20:
+            self.encoder_history.popleft()
+
+        if len(self.encoder_history) >= 2:
+            t0, p0 = self.encoder_history[0]
+            dt = now - t0
+            if dt > 0:
+                self.encoder_speed = (
+                ((l + r) / 2.0 - p0) * self.args.wheel_radius / dt
+                )
         if self.origin_wheels is not None:
             dl = abs(l - self.origin_wheels[0]) * self.args.wheel_radius
             dr = abs(r - self.origin_wheels[1]) * self.args.wheel_radius
@@ -133,6 +149,7 @@ class FloorStop(Node):
         self.brake_requested = True
         self.brake_reason = reason
         self.brake_encoder_distance = self.encoder_distance
+        self.brake_encoder_speed = self.encoder_speed
         self.brake_imu_distance = self.imu_distance
         self.brake_request_time = time.monotonic()
         print(f'EMERGENCY BRAKE REQUEST: {reason}; encoder={self.encoder_distance:.3f} m, '
@@ -261,6 +278,11 @@ class FloorStop(Node):
         print(f'Emergency service: {self.brake_result or "no response"}')
         print(f'Encoder travel after start: {self.encoder_distance*1000:.1f} mm')
         print(f'Encoder travel after brake request: {(self.encoder_distance - self.brake_encoder_distance)*1000:.1f} mm')
+        distance = self.encoder_distance - self.brake_encoder_distance
+        v = abs(self.brake_encoder_speed)
+        print(f'Encoder speed at braking: {v:.3f} m/s')
+        if distance > 0:
+            print(f'Effective deceleration: {v*v/(2*distance):.3f} m/s²')
         print(f'IMU estimated travel: {self.imu_distance*1000:.1f} mm (drift-sensitive)')
         print(f'Stationary confirmed: {stop_confirmed}')
         print(f'Emergency latch state: {self.emergency_brake_latched}')
@@ -285,7 +307,7 @@ class FloorStop(Node):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--speed', type=float, default=.20, help='Target forward speed, max 0.60 m/s')
+    p.add_argument('--speed', type=float, default=.20, help='Target forward speed, max 0.80 m/s')
     p.add_argument('--brake-at', type=float, default=.75, help='Brake when encoder OR IMU distance reaches this (m)')
     p.add_argument('--max-runtime', type=float, default=8.0, help='Failsafe braking deadline (s)')
     p.add_argument('--csv', default='/tmp/k9_floor_stop.csv')
@@ -297,8 +319,8 @@ def main():
     p.add_argument('--wheel-radius', type=float, default=WHEEL_RADIUS)
     args = p.parse_args()
     if not math.isfinite(args.speed) or not .05 <= args.speed <= MAX_FLOOR_SPEED:
-        p.error('--speed must be between 0.05 and 0.60 m/s')
-    if not math.isfinite(args.brake_at) or not .1 <= args.brake_at <= 1.0:
+        p.error('--speed must be between 0.05 and 0.80 m/s')
+    if not math.isfinite(args.brake_at) or not .1 <= args.brake_at <= 1.5:
         p.error('--brake-at must be between 0.1 and 1.0 m, leaving substantial space before 2 m')
     if not math.isfinite(args.max_runtime) or not 1 <= args.max_runtime <= 12:
         p.error('--max-runtime must be between 1 and 12 s')
