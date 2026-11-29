@@ -29,4 +29,6 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
   RENAME floor_stop
 )
+install(PROGRAMS scripts/watch_handover.py DESTINATION lib/${PROJECT_NAME} RENAME watch_handover)
+install(PROGRAMS scripts/drive_safety_gate.py DESTINATION lib/${PROJECT_NAME} RENAME drive_safety_gate)
 ament_package()

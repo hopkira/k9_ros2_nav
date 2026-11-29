@@ -1,0 +1,57 @@
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_link
+    odom_frame_id: odom
+
+    cmd_vel_in_topic: /k9/mux/cmd_vel
+    cmd_vel_out_topic: /k9/collision/cmd_vel
+    state_topic: /k9/collision_monitor/state
+
+    transform_tolerance: 0.3
+
+    enable_stamped_cmd_vel: true
+    base_shift_correction: true
+    source_timeout: 0.5
+    stop_pub_timeout: 1.0
+
+    polygons: ["FootprintApproach"]
+
+    FootprintApproach:
+      type: polygon
+      action_type: approach
+      points: "[[0.525, 0.245],
+                [0.525, -0.245],
+                [-0.525, -0.245],
+                [-0.525, 0.245]]"
+      time_before_collision: 1.5
+      simulation_time_step: 0.02
+      min_points: 1
+      enabled: true
+
+    observation_sources:
+      - scan
+      - oak
+      - left_ear
+      - right_ear
+
+    scan:
+      type: scan
+      topic: /scan
+      source_timeout: 0.5
+
+    oak:
+      type: pointcloud
+      topic: /oak/obstacles
+      min_height: 0.05
+      max_height: 0.75
+      source_timeout: 0.5
+
+    left_ear:
+      type: scan
+      topic: /l_ear/scan
+      source_timeout: 0.0
+
+    right_ear:
+      type: scan
+      topic: /r_ear/scan
+      source_timeout: 0.0

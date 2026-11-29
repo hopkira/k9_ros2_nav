@@ -1,15 +1,61 @@
 # Agreed navigation architecture
 
-## Processing allocation (planned)
+## Command routing and processing allocation
 
-Pi 5: motor control/watchdog, wheel odometry, optional wheel/IMU EKF, LD06 driver,
-OAK-D driver and reduced XYZ obstacle cloud, ear serial bridge, command
-arbitration and Nav2 Collision Monitor. Sensor-to-stop processing remains local.
+Normal Pi launch starts the LD06, ear bridge, Watch handover supervisor, ROS
+`twist_mux`, lifecycle-managed Collision Monitor, final drive safety gate and RoboClaw drive. Jetson
+launch starts the Watch notification receiver, OAK-D depth and XYZ pipeline,
+floor filter, EKF and local costmap. The floor filter publishes
+`/oak/obstacles` to both hosts. SLAM and the full Nav2 planner, controller
+and velocity smoother are planned Jetson workloads.
 
-Orin NX: SLAM Toolbox, Nav2 costmaps/planning/controller/behaviour tree and
-velocity smoothing, plus heavier vision workloads. Final velocity commands
-return to the Pi through Collision Monitor. Command expiry and drive watchdogs
-must stop motion if the Jetson or network disappears.
+All velocity commands use `geometry_msgs/msg/TwistStamped`. The Pi starts
+in Watch mode. The supervisor gates `/k9/teleop/cmd_vel` into the mux and
+locks the Logo and navigation inputs. A stopped or missing Watch heartbeat
+blocks motion in Watch mode. The drive controller's stale-command timeout
+handles periods when the mux emits no commands.
+
+With the robot stationary, explicitly hand control to Logo and navigation:
+
+```sh
+ros2 service call /k9/mux/watch_mode std_srvs/srv/SetBool '{data: false}'
+```
+
+This enables Logo on `/k9/logo/cmd_vel` (priority 100) and navigation on
+`/cmd_vel_nav` (priority 50). An active Logo input takes precedence. Use
+`{data: true}` with the same service to return to Watch mode. Both modes
+feed `/k9/mux/cmd_vel` to Collision Monitor. Its output, `/k9/collision/cmd_vel`, passes through the
+Pi drive safety gate, the sole normal publisher on `/diff_drive_controller/cmd_vel`. The collision configuration requires fresh
+lidar and OAK observations within 0.5 seconds. The drive starts inhibited.
+
+### Cliff interlock
+
+The gate reads the six positions in `/k9/cliff/states`. A cliff or unknown
+reading blocks the following command components. Warnings remain advisory.
+
+| Sensor | Translation blocked | Spin blocked |
+| --- | --- | --- |
+| Front left | Forward | Left |
+| Front centre | Forward | Either |
+| Front right | Forward | Right |
+| Rear left | Reverse | Right |
+| Rear centre | Reverse | Either |
+| Rear right | Reverse | Left |
+
+Restrictions combine across sensors. An arc passes only when both its translation
+and rotation are permitted. The gate holds zero at startup until the first valid
+sample. A missing stream at startup (2 s), stale heartbeat (0.65 s), malformed
+vector, loss of every direction, or a newly unsafe ongoing command requests the
+latched RoboClaw brake. Additional active-high Boolean protective inputs can be
+listed alongside the mandatory cliff vector in the gate's `stop_topics` parameter.
+Each requires a heartbeat and asserts a full stop.
+
+A fresh one-corner flag at rest allows escape immediately. Following a latched
+brake, inspect the robot, establish a safe direction, stop command sources and
+call `/k9/safety_gate/reset` (std_srvs/srv/Trigger). Reset requires fresh inputs,
+a permitted direction and a drive brake acknowledgement. The operator separately
+clears the RoboClaw brake and releases the drive inhibit under the existing drive
+rearm procedure. The gate never clears either hardware-side protection.
 
 LD06 is the primary 2D mapping sensor. OAK-D supplies forward depth coverage,
 especially in the head-obstructed laser sector; ears supplement front/side

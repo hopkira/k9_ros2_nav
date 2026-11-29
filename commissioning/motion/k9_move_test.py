@@ -31,7 +31,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Bool
 
-CMD_TOPIC = '/diff_drive_controller/cmd_vel'
+CMD_TOPIC = '/k9/logo/cmd_vel'
 ODOM_TOPIC = '/diff_drive_controller/odom'
 MAX_LINEAR = 1.398918
 MAX_ANGULAR = 1.3836973294

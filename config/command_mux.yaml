@@ -1,0 +1,25 @@
+twist_mux:
+  ros__parameters:
+    use_stamped: true
+    topics:
+      watch:
+        topic: /k9/mux/watch
+        timeout: 0.25
+        priority: 200
+      logo:
+        topic: /k9/logo/cmd_vel
+        timeout: 0.25
+        priority: 100
+      navigation:
+        topic: /cmd_vel_nav
+        timeout: 0.25
+        priority: 50
+    locks:
+      watch_control:
+        topic: /k9/mux/watch_control
+        timeout: 0.25
+        priority: 200
+      supervisor:
+        topic: /k9/mux/stop
+        timeout: 0.25
+        priority: 255
