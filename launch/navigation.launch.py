@@ -24,7 +24,7 @@ def generate_launch_description():
     params['bt_navigator']['ros__parameters'][
         'default_nav_to_pose_bt_xml'
     ] = os.path.join(
-        os.path.expanduser('~/k9_ws/src/k9_ros2_nav/config'),
+        config,
         'navigate_no_recovery.xml'
     )
 
