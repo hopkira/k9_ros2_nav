@@ -1,15 +1,30 @@
+
 <root BTCPP_format="4" main_tree_to_execute="MainTree">
+
   <BehaviorTree ID="MainTree">
+
     <PipelineSequence name="NavigateWithReplanning">
+
+      <PlannerSelector
+        selected_planner="{selected_planner}"
+        default_planner="Lattice"
+        topic_name="planner_selector"/>
+
       <RateController hz="1.0">
+
         <ComputePathToPose
           goal="{goal}"
           path="{path}"
-          planner_id="GridBased"/>
+          planner_id="{selected_planner}"/>
+
       </RateController>
+
       <FollowPath
         path="{path}"
         controller_id="FollowPath"/>
+
     </PipelineSequence>
+
   </BehaviorTree>
+
 </root>
