@@ -74,6 +74,7 @@ def main():
 
     rclpy.init()
     node = Node('oak_floor_filter')
+    node.declare_parameter('publish_obstacles', True)
     band = float(node.declare_parameter('floor_band_m', .025).value)
     rate = float(node.declare_parameter('max_rate_hz', 5.0).value)
     min_support = float(node.declare_parameter('min_floor_support', .40).value)
@@ -86,6 +87,7 @@ def main():
                           durability=DurabilityPolicy.VOLATILE)
     obstacles = node.create_publisher(PointCloud2, '/oak/obstacles', outgoing)
     floor_pub = node.create_publisher(PointCloud2, '/oak/floor', outgoing)
+    clearing_pub = node.create_publisher(PointCloud2, '/oak/clearing', outgoing)
     status = node.create_publisher(String, '/oak/floor_filter/status', outgoing)
     pending = [None]
     last_input = [time.monotonic()]
@@ -123,7 +125,29 @@ def main():
         points = point_cloud2.read_points_numpy(
             message, field_names=('x', 'y', 'z'), skip_nans=True).reshape(-1, 3)
         kept, removed, plane = split_cloud(points, band, min_support)
-        obstacles.publish(point_cloud2.create_cloud_xyz32(message.header, kept))
+
+        if node.get_parameter('publish_obstacles').value:
+            marking_points = kept
+        else:
+            marking_points = np.empty((0, 3), dtype=np.float32)
+
+        obstacles.publish(
+            point_cloud2.create_cloud_xyz32(
+                message.header, marking_points))
+
+        # Clearing uses all valid depth returns, including the floor.
+        # Keep this independent of the 3 m obstacle/floor classifier.
+        clearing = points[
+            np.isfinite(points).all(axis=1)
+            & (points[:, 2] >= 0.20)
+            & (points[:, 2] <= 6.0)
+            & (np.abs(points[:, 0]) <= 1.5)
+        ]
+
+        clearing_pub.publish(
+            point_cloud2.create_cloud_xyz32(
+                message.header, clearing))
+
         if floor_pub.get_subscription_count():
             floor_pub.publish(point_cloud2.create_cloud_xyz32(message.header, removed))
         report = {'valid': plane is not None, 'subscription_reconnects': reconnects[0], 'kept': len(kept), 'floor_points': len(removed),
@@ -131,8 +155,23 @@ def main():
                   'source_stamp': message.header.stamp.sec + message.header.stamp.nanosec/1e9}
         if plane is not None:
             normal, distance, support = plane
-            report.update(height_m=round(distance, 4), support=round(support, 3),
-                          tilt_deg=round(math.degrees(math.acos(float(np.clip(normal[1], -1, 1)))), 2))
+            report.update(
+                height_m=round(distance, 4),
+                support=round(support, 3),
+                tilt_deg=round(
+                    math.degrees(math.acos(
+                        float(np.clip(normal[1], -1, 1)))), 2),
+
+                normal_x=round(float(normal[0]), 5),
+                normal_y=round(float(normal[1]), 5),
+                normal_z=round(float(normal[2]), 5),
+
+                pitch_deg=round(math.degrees(
+                    math.atan2(normal[2], normal[1])), 3),
+
+                roll_deg=round(math.degrees(
+                    math.atan2(normal[0], normal[1])), 3)
+            )
         status.publish(String(data=json.dumps(report)))
     timer = node.create_timer(1/rate, process)
     node.get_logger().info('Publishing /oak/obstacles; floor band +/- %.3f m' % band)
