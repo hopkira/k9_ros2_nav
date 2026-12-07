@@ -6,7 +6,7 @@ planner_server:
 
     Lattice:
       plugin: "nav2_smac_planner::SmacPlannerLattice"
-      lattice_filepath: "/home/hopkira/k9_ws/src/k9_ros2_nav/config/lattice/k9_diff_005.json"
+      lattice_filepath: "/home/hopkira/k9_ws/install/k9_ros2_nav/share/k9_ros2_nav/config/lattice/k9_diff_005.json"
 
     GridBased:
       plugin: "nav2_smac_planner::SmacPlanner2D"
