@@ -82,7 +82,7 @@ def main():
         raise ValueError('min_floor_support must be [.20,1]')
     if not 0 < band <= .05 or not 0 < rate <= 15:
         raise ValueError('floor_band_m must be (0,.05], max_rate_hz (0,15]')
-    incoming = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+    incoming = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
     outgoing = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                           durability=DurabilityPolicy.VOLATILE)
     obstacles = node.create_publisher(PointCloud2, '/oak/obstacles', outgoing)
