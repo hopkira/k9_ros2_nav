@@ -70,7 +70,7 @@ def main():
     from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
     from sensor_msgs.msg import PointCloud2
     from sensor_msgs_py import point_cloud2
-    from std_msgs.msg import String
+    from std_msgs.msg import String, Header
 
     rclpy.init()
     node = Node('oak_floor_filter')
@@ -117,13 +117,34 @@ def main():
                     'input_age_s': round(now-last_input[0], 1),
                     'subscription_reconnects': reconnects[0]})))
             return
-        if message.header.frame_id != 'oak_rgb_camera_optical_frame':
-            status.publish(String(data=json.dumps({'valid': False, 'error': 'unexpected frame',
-                                                   'frame': message.header.frame_id})))
+
+        if message.header.frame_id not in (
+            'oak_rgb_camera_optical_frame',
+            'oakd_link'
+        ):
+            status.publish(String(data=json.dumps({
+                'valid': False,
+                'error': 'unexpected frame',
+                'frame': message.header.frame_id
+            })))
             return
+
         started = time.monotonic()
         points = point_cloud2.read_points_numpy(
             message, field_names=('x', 'y', 'z'), skip_nans=True).reshape(-1, 3)
+
+        if message.header.frame_id == 'oakd_link':
+            points = np.column_stack((
+                -points[:, 1],
+                -points[:, 2],
+                 points[:, 0]
+            ))
+
+        # All subsequent processing and published clouds use optical coordinates.
+        output_header = Header()
+        output_header.stamp = message.header.stamp
+        output_header.frame_id = 'oak_rgb_camera_optical_frame'
+
         kept, removed, plane = split_cloud(points, band, min_support)
 
         if node.get_parameter('publish_obstacles').value:
@@ -133,7 +154,7 @@ def main():
 
         obstacles.publish(
             point_cloud2.create_cloud_xyz32(
-                message.header, marking_points))
+                output_header, marking_points))
 
         # Clearing uses all valid depth returns, including the floor.
         # Keep this independent of the 3 m obstacle/floor classifier.
@@ -146,10 +167,10 @@ def main():
 
         clearing_pub.publish(
             point_cloud2.create_cloud_xyz32(
-                message.header, clearing))
+                output_header, clearing))
 
         if floor_pub.get_subscription_count():
-            floor_pub.publish(point_cloud2.create_cloud_xyz32(message.header, removed))
+            floor_pub.publish(point_cloud2.create_cloud_xyz32(output_header, removed))
         report = {'valid': plane is not None, 'subscription_reconnects': reconnects[0], 'kept': len(kept), 'floor_points': len(removed),
                   'processing_ms': round((time.monotonic()-started)*1000, 1),
                   'source_stamp': message.header.stamp.sec + message.header.stamp.nanosec/1e9}
