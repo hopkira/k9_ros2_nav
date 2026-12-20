@@ -1,0 +1,5 @@
+<library path="k9_safe_pure_pursuit">
+  <class type="k9_ros2_nav::K9SafePurePursuitController" base_class_type="nav2_core::Controller">
+    <description>Regulated Pure Pursuit with exact dense forward-arc footprint collision checking</description>
+  </class>
+</library>

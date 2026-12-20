@@ -1,0 +1,8 @@
+<library path="k9_safe_lattice_planner">
+  <class type="k9_ros2_nav::SafeLatticePlanner" base_class_type="nav2_core::GlobalPlanner">
+    <description>State Lattice planner with strict K9 footprint clearance validation</description>
+  </class>
+  <class type="k9_ros2_nav::SafeHybridPlanner" base_class_type="nav2_core::GlobalPlanner">
+    <description>Hybrid-A* fallback with strict K9 footprint clearance validation</description>
+  </class>
+</library>

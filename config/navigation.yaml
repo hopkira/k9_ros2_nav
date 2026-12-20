@@ -5,8 +5,14 @@ planner_server:
     planner_plugins: ["GridBased", "Hybrid", "Lattice"]
 
     Lattice:
-      plugin: "nav2_smac_planner::SmacPlannerLattice"
-      lattice_filepath: "/home/hopkira/k9_ws/install/k9_ros2_nav/share/k9_ros2_nav/config/lattice/k9_diff_005.json"
+      plugin: "k9_ros2_nav::SafeLatticePlanner"
+      lattice_filepath: "/home/hopkira/k9_ws/install/k9_ros2_nav/share/k9_ros2_nav/config/lattice/k9_diff_0025_h32.json"
+      clearance_margin: 0.015
+      fallback_tolerance: 0.05
+      max_search_attempts: 8
+      smooth_path: false
+      allow_unknown: false
+      analytic_expansion_max_length: 1.0
 
     GridBased:
       plugin: "nav2_smac_planner::SmacPlanner2D"
@@ -18,22 +24,25 @@ planner_server:
       cost_travel_multiplier: 2.0
 
     Hybrid:
-      plugin: "nav2_smac_planner::SmacPlannerHybrid"
+      plugin: "k9_ros2_nav::SafeHybridPlanner"
+      clearance_margin: 0.015
+      fallback_tolerance: 0.05
+      max_search_attempts: 6
 
-      # Use the existing 5 cm global costmap.
+      # Use the existing 2.5 cm global costmap.
       downsample_costmap: false
       downsampling_factor: 1
 
-      # Conservative commissioning settings.
+      # Strictly validated fallback when State Lattice has no clear route.
       tolerance: 0.15
-      allow_unknown: false
-      max_iterations: 100000
+      allow_unknown: true
+      max_iterations: 1000000
       max_on_approach_iterations: 1000
-      max_planning_time: 5.0
+      max_planning_time: 10.0
 
-      # Differential-drive approximation.
+      # Continuous-heading fallback.
       motion_model_for_search: "REEDS_SHEPP"
-      angle_quantization_bins: 72
+      angle_quantization_bins: 144
       minimum_turning_radius: 0.2
 
       # Path preferences.
@@ -42,10 +51,7 @@ planner_server:
       non_straight_penalty: 1.2
       cost_penalty: 2.0
 
-      # Diagnostic visualisation.
-      debug_visualizations: true
-
-      # Start without post-processing smoothing.
+      debug_visualizations: false
       smooth_path: false
 
 controller_server:
@@ -72,22 +78,27 @@ controller_server:
       plugin: "nav2_controller::SimpleGoalChecker"
       stateful: true
       xy_goal_tolerance: 0.10
-      yaw_goal_tolerance: 0.15
+      yaw_goal_tolerance: 0.26
+      path_length_tolerance: 4.0
 
     FollowPath:
-      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.10
+      plugin: "k9_ros2_nav::K9SafePurePursuitController"
+      exact_collision_margin: 0.005
+      exact_collision_linear_step: 0.01
+      exact_collision_angular_step: 0.02
+      desired_linear_vel: 0.20
+      max_linear_vel: 0.20
       lookahead_dist: 0.40
       min_lookahead_dist: 0.30
       max_lookahead_dist: 0.60
       lookahead_time: 1.5
-      use_velocity_scaled_lookahead_dist: false
+      use_velocity_scaled_lookahead_dist: true
 
       min_approach_linear_velocity: 0.03
       approach_velocity_scaling_dist: 0.60
 
       use_collision_detection: true
-      max_allowed_time_to_collision_up_to_carrot: 1.5
+      max_allowed_time_to_collision_up_to_carrot: 0.80
 
       use_regulated_linear_velocity_scaling: true
       use_cost_regulated_linear_velocity_scaling: true
@@ -97,8 +108,8 @@ controller_server:
       cost_scaling_gain: 1.0
 
       use_rotate_to_heading: true
-      rotate_to_heading_angular_vel: 0.15
-      max_angular_accel: 0.20
+      rotate_to_heading_angular_vel: 0.40
+      max_angular_accel: 0.60
       allow_reversing: false
 
       transform_tolerance: 0.3
@@ -143,10 +154,10 @@ velocity_smoother:
     feedback: "OPEN_LOOP"
     scale_velocities: false
 
-    max_velocity: [0.10, 0.0, 0.20]
-    min_velocity: [-0.10, 0.0, -0.20]
-    max_accel: [0.20, 0.0, 0.20]
-    max_decel: [-0.30, 0.0, -0.30]
+    max_velocity: [0.20, 0.0, 0.40]
+    min_velocity: [-0.20, 0.0, -0.40]
+    max_accel: [0.28, 0.0, 0.60]
+    max_decel: [-0.40, 0.0, -0.60]
 
     odom_topic: /odom
     odom_duration: 0.1

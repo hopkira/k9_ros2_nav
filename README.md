@@ -9,8 +9,15 @@ The LD06 driver has been built and tested on the Pi. Raw scans reach both the
 Pi and Jetson at approximately 10 Hz, with 455 fixed angular bins. The driver
 shuts down cleanly after the local fixes recorded here.
 
-This repository now provides the installable `k9_ros2_nav` launch package. SLAM, autonomous navigation and collision avoidance are planned
-but have not been commissioned by this work.
+This repository now provides the installable `k9_ros2_nav` launch package.
+The navigation defaults now use the simulation-validated 0.20 m/s K9
+configuration: a 2.5 cm global/local costmap, a strict 32-heading 2.5 cm State
+Lattice planner with a strict continuous-heading Hybrid-A* fallback, and
+Regulated Pure Pursuit with dense exact-forward-arc footprint checking.
+The configuration reached 21/21 goals in Lyrical simulation with zero driven
+collisions and no overlapping aligned plans. Physical robot commissioning and
+the existing drive safety gate/collision monitor remain mandatory before
+autonomous deployment.
 
 - [LD06 launch, configuration and reproduction instructions](commissioning/ld06_bringup/README.md)
 - [Architecture and sensor geometry](docs/ARCHITECTURE.md)
