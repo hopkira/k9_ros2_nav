@@ -21,12 +21,23 @@ With the robot stationary, explicitly hand control to Logo and navigation:
 ros2 service call /k9/mux/watch_mode std_srvs/srv/SetBool '{data: false}'
 ```
 
-This enables Logo on `/k9/logo/cmd_vel` (priority 100) and navigation on
-`/cmd_vel_nav` (priority 50). An active Logo input takes precedence. Use
-`{data: true}` with the same service to return to Watch mode. Both modes
-feed `/k9/mux/cmd_vel` to Collision Monitor. Its output, `/k9/collision/cmd_vel`, passes through the
-Pi drive safety gate, the sole normal publisher on `/diff_drive_controller/cmd_vel`. The collision configuration requires fresh
-lidar and OAK observations within 0.5 seconds. The drive starts inhibited.
+This enables Logo on `/k9/logo/cmd_vel` (priority 100), follow-me on
+`/k9/follow/cmd_vel` (priority 60) and navigation on `/cmd_vel_nav`
+(priority 50). An active Logo input takes precedence. Use `{data: true}`
+with the same service to return to Watch mode. All enabled inputs feed
+`/k9/mux/cmd_vel` to Collision Monitor. Its output,
+`/k9/collision/cmd_vel`, passes through the Pi drive safety gate, the sole
+normal publisher on `/diff_drive_controller/cmd_vel`. The collision
+configuration requires fresh lidar and OAK observations within 0.5 seconds.
+The drive starts inhibited.
+
+The follow controller never publishes directly to the diff-drive controller.
+Its risk governor starts in `RESTRICTED` (0.20 m/s) and permits normal walking
+speed in `OPEN` space only after sustained LD06 clearance; tight clearance,
+stale scans, Collision Monitor actions, cliff codes, e-stops and the drive
+safety gate always retain final authority. Simulation uses the same command
+chain with `drive_collision_sim.yaml` and a sanitized `/k9/sim/safety_scan`;
+the production node keeps the full `/scan`, `/oak/obstacles` and ear sources.
 
 ### Cliff interlock
 

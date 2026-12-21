@@ -1,16 +1,35 @@
 """K9 LD06 commissioning: raw and filtered scans; robot description owns sensor TF."""
-import sys
 from pathlib import Path
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
     return LaunchDescription([
-        ExecuteProcess(cmd=[sys.executable, str(Path(__file__).with_name("filter_scan.py"))],
-                       output="screen"),
+        DeclareLaunchArgument(
+            'self_return_range_m',
+            default_value='0.20',
+            description=(
+                'LD06 returns closer than this (m) are masked as NaN in /scan; '
+                '/scan_raw is preserved.'
+            ),
+        ),
+        Node(
+            package='k9_ros2_nav',
+            executable='ld06_filter',
+            name='ld06_range_filter',
+            output='screen',
+            parameters=[{
+                'minimum_range': ParameterValue(
+                    LaunchConfiguration('self_return_range_m'),
+                    value_type=float,
+                ),
+            }],
+        ),
         ComposableNodeContainer(
             name='ld06_container', namespace='',
             package='rclcpp_components', executable='component_container_isolated',

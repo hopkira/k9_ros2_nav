@@ -39,6 +39,14 @@ class DriveSafetyGate(Node):
         if CLIFF_STATES not in topics or len(set(topics)) != len(topics):
             raise ValueError('stop_topics must include the cliff state vector and list distinct protective inputs')
         self.timeout = 0.65
+        self.startup_timeout = float(
+            self.declare_parameter('startup_timeout_s', 2.0).value
+        )
+        if (
+            not math.isfinite(self.startup_timeout)
+            or self.startup_timeout <= 0.0
+        ):
+            raise ValueError('startup_timeout_s must be finite and positive')
         self.started = time.monotonic()
         self.last_seen = {topic: None for topic in topics}
         self.asserted = set()
@@ -65,7 +73,7 @@ class DriveSafetyGate(Node):
     def check_timeouts(self, now):
         for topic, last in self.last_seen.items():
             if last is None:
-                if now - self.started > 2.0:
+                if now - self.started > self.startup_timeout:
                     self.trip('Missing ' + topic)
             elif now - last > self.timeout:
                 self.trip('Stale ' + topic)

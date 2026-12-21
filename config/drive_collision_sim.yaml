@@ -1,0 +1,45 @@
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_link
+    odom_frame_id: odom
+
+    cmd_vel_in_topic: /k9/mux/cmd_vel
+    cmd_vel_out_topic: /k9/collision/cmd_vel
+    state_topic: /k9/collision_monitor/state
+
+    transform_tolerance: 0.3
+
+    enable_stamped_cmd_vel: true
+    base_shift_correction: true
+    source_timeout: 0.5
+    stop_pub_timeout: 1.0
+
+    polygons: ["FootprintApproach"]
+
+    FootprintApproach:
+      type: polygon
+      action_type: approach
+      points: "[[0.525, 0.245],
+                [0.525, -0.245],
+                [-0.525, -0.245],
+                [-0.525, 0.245]]"
+      # Simulation-only: the ground-truth person is teleported along the
+      # route beside K9. A 1.5 s static-obstacle projection treats the
+      # co-moving person as stationary and falsely clips every heel turn.
+      # Keep an imminent-collision approach horizon; production keeps 1.5 s.
+      time_before_collision: 0.20
+      simulation_time_step: 0.02
+      min_points: 1
+      enabled: true
+
+    # Simulator-specific source: LD06 self-returns and simulated ear floor
+    # returns are removed from /k9/sim/safety_scan; the OAK floor-filter cloud
+    # is not timestamp-aligned in the headless simulator. Production keeps the
+    # full scan/oak/ear source set in drive_collision.yaml.
+    observation_sources:
+      - scan
+
+    scan:
+      type: scan
+      topic: /k9/sim/safety_scan
+      source_timeout: 0.5

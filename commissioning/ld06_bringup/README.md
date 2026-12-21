@@ -62,12 +62,27 @@ No head mask, SLAM, Nav2, motor motion or automatic startup has been enabled.
 Transport timestamp checks do not establish sensor acquisition-time accuracy.
 The checker is a transport sanity check, not a navigation acceptance test.
 
-## 20 cm self-return filter
+## Configurable self-return filter
 
-The main launch now also publishes `/scan`, with returns below 0.20 m replaced
-by NaN. `/scan_raw` is preserved. The output range_min is at least 0.20 m;
-headers, scan geometry, timing, intensities and all other ranges are preserved.
-This is a proximity mask, not evidence of clearance behind K9's buttons/panel.
+The main launch publishes `/scan`, with returns below `self_return_range_m`
+(default 0.20 m) replaced by NaN. `/scan_raw` is preserved. The output
+`range_min` is at least the cutoff; headers, scan geometry, timing, intensities
+and all other ranges are preserved. This is a proximity mask, not evidence of
+clearance behind K9's buttons/panel.
+
+The cutoff is configurable without editing code or YAML:
+
+```bash
+ros2 launch k9_ros2_nav ld06.launch.py self_return_range_m:=0.35
+ros2 launch k9_ros2_nav ld06_filter.launch.py self_return_range_m:=0.35
+# forwarded by the robot/system launches as well:
+ros2 launch k9_robot_bringup k9_robot_gazebo.launch.py self_return_range_m:=0.35
+ros2 launch k9_system_pkg k9.launch.py platform:=pi self_return_range_m:=0.35
+```
+
+The underlying filter node parameter is `minimum_range`. Widen the cutoff for
+the real robot if the physical head/panel shadow is larger than the simulated
+STL envelope; keep the default 0.20 m unless hardware testing justifies more.
 
 For an already-running driver, start only the filter:
 

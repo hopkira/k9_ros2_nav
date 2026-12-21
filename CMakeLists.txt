@@ -30,6 +30,11 @@ install(DIRECTORY commissioning/oak_bringup/
   FILES_MATCHING PATTERN "*.py" PATTERN "*.yaml")
 
 install(PROGRAMS
+  commissioning/ld06_bringup/filter_scan.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME ld06_filter
+)
+install(PROGRAMS
   commissioning/motion/k9_move_test.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME logo
@@ -45,6 +50,8 @@ install(PROGRAMS
   RENAME floor_stop
 )
 install(PROGRAMS scripts/watch_handover.py DESTINATION lib/${PROJECT_NAME} RENAME watch_handover)
+install(PROGRAMS scripts/follow_controller.py DESTINATION lib/${PROJECT_NAME} RENAME follow_controller)
+install(FILES scripts/follow_control.py DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/drive_safety_gate.py DESTINATION lib/${PROJECT_NAME} RENAME drive_safety_gate)
 # Link namespaced targets when the distro exports them (Lyrical), otherwise
 # fall back to the plain library names exported by Jazzy.

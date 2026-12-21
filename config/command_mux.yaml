@@ -10,6 +10,10 @@ twist_mux:
         topic: /k9/logo/cmd_vel
         timeout: 0.25
         priority: 100
+      follow:
+        topic: /k9/follow/cmd_vel
+        timeout: 0.25
+        priority: 60
       navigation:
         topic: /cmd_vel_nav
         timeout: 0.25
