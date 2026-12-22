@@ -14,7 +14,7 @@ collision_monitor:
     source_timeout: 0.5
     stop_pub_timeout: 1.0
 
-    polygons: ["FootprintApproach"]
+    polygons: ["FootprintApproach", "FootprintStop"]
 
     FootprintApproach:
       type: polygon
@@ -23,23 +23,43 @@ collision_monitor:
                 [0.525, -0.245],
                 [-0.525, -0.245],
                 [-0.525, 0.245]]"
-      # Simulation-only: the ground-truth person is teleported along the
-      # route beside K9. A 1.5 s static-obstacle projection treats the
-      # co-moving person as stationary and falsely clips every heel turn.
-      # Keep an imminent-collision approach horizon; production keeps 1.5 s.
-      time_before_collision: 0.20
+      # Same 1.5 s static-obstacle projection and hard-stop zone as
+      # production. The co-following person is removed from both collision
+      # inputs while follow is active (collision_scan_filter for LD06 and the
+      # simulated target mask in sim_safety_inputs for OAK); walls and all
+      # other obstacles remain hard hazards.
+      time_before_collision: 1.5
       simulation_time_step: 0.02
       min_points: 1
       enabled: true
 
-    # Simulator-specific source: LD06 self-returns and simulated ear floor
-    # returns are removed from /k9/sim/safety_scan; the OAK floor-filter cloud
-    # is not timestamp-aligned in the headless simulator. Production keeps the
-    # full scan/oak/ear source set in drive_collision.yaml.
+    FootprintStop:
+      type: polygon
+      action_type: stop
+      points: "[[1.15, 0.33],
+                [1.15, -0.33],
+                [-0.60, -0.33],
+                [-0.60, 0.33]]"
+      min_points: 1
+      enabled: true
+
+    # The simulator uses the real OAK-D RGB-D path end to end:
+    # Gazebo /oak/points -> oak_floor_filter -> /oak/obstacles ->
+    # sim_safety_inputs (target-masked while following) -> safety topic.
+    # The production config also includes the two ear scans; the simulated
+    # ears are not involved in the follow-loop collision test.
     observation_sources:
       - scan
+      - oak
 
     scan:
       type: scan
-      topic: /k9/sim/safety_scan
+      topic: /k9/safety_scan
       source_timeout: 0.5
+
+    oak:
+      type: pointcloud
+      topic: /k9/sim/safety_oak_obstacles
+      min_height: 0.05
+      max_height: 0.75
+      source_timeout: 1.0

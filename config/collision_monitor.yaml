@@ -15,7 +15,7 @@ collision_monitor:
     source_timeout: 0.5
     stop_pub_timeout: 1.0
 
-    polygons: ["FootprintApproach"]
+    polygons: ["FootprintApproach", "FootprintStop"]
 
     FootprintApproach:
       type: polygon
@@ -26,6 +26,16 @@ collision_monitor:
                 [-0.525, 0.245]]"
       time_before_collision: 1.5
       simulation_time_step: 0.02
+      min_points: 1
+      enabled: true
+
+    FootprintStop:
+      type: polygon
+      action_type: stop
+      points: "[[1.15, 0.33],
+                [1.15, -0.33],
+                [-0.60, -0.33],
+                [-0.60, 0.33]]"
       min_points: 1
       enabled: true
 

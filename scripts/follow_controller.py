@@ -72,7 +72,7 @@ class FollowController(Node):
             position_gain_s_inv=float(param("position_gain_s_inv", 2.2)),
             heading_gain_s_inv=float(param("heading_gain_s_inv", 3.2)),
             stationary_speed_mps=float(
-                param("stationary_speed_mps", 0.05)
+                param("stationary_speed_mps", 0.30)
             ),
             arrival_radius_m=float(param("arrival_radius_m", 0.07)),
             yaw_tolerance_rad=float(param("yaw_tolerance_rad", 0.12)),
@@ -85,6 +85,15 @@ class FollowController(Node):
             ),
             person_safety_margin_m=float(
                 param("person_safety_margin_m", 0.12)
+            ),
+            turn_safety_margin_m=float(
+                param("turn_safety_margin_m", 0.20)
+            ),
+            person_brake_clearance_m=float(
+                param("person_brake_clearance_m", 0.25)
+            ),
+            moving_heading_limit_rad=float(
+                param("moving_heading_limit_rad", 0.0)
             ),
             person_avoid_gain_s_inv=float(
                 param("person_avoid_gain_s_inv", 1.5)
@@ -113,6 +122,12 @@ class FollowController(Node):
             turn_arc_radial_max_error_m=float(
                 param("turn_arc_radial_max_error_m", 0.25)
             ),
+            goal_velocity_window_s=float(
+                param("goal_velocity_window_s", 0.15)
+            ),
+            goal_velocity_tau_s=float(
+                param("goal_velocity_tau_s", 0.10)
+            ),
         ))
 
         self.state = ""
@@ -123,8 +138,18 @@ class FollowController(Node):
         self.target_pose = None
         self.target_stamp_s = None
         self.target_velocity = (0.0, 0.0)
+        self.target_velocity_source = None
+        self.target_velocity_stamp_s = None
         self._last_target_for_velocity = None
         self.target_timeout_s = float(param("target_timeout_s", 0.60))
+        self.target_velocity_tau_s = float(
+            param("target_velocity_tau_s", 0.20)
+        )
+        if (
+            not math.isfinite(self.target_velocity_tau_s)
+            or self.target_velocity_tau_s <= 0.0
+        ):
+            raise ValueError("target_velocity_tau_s must be positive")
         self.laser_x_m = float(param("laser_x_m", -0.112))
         self.laser_y_m = float(param("laser_y_m", 0.0))
         self.odom_timeout_s = float(param("odom_timeout_s", 0.50))
@@ -166,6 +191,10 @@ class FollowController(Node):
         )
         self.target_sub = self.create_subscription(
             PoseStamped, "/k9/follow/target_pose", self._on_target, 10
+        )
+        self.target_velocity_sub = self.create_subscription(
+            TwistStamped, "/k9/follow/target_velocity",
+            self._on_target_velocity, 10
         )
         self.timer = self.create_timer(0.05, self._tick)
         self.get_logger().info(
@@ -210,6 +239,20 @@ class FollowController(Node):
         stamp = _stamp_seconds(msg.header)
         self.scan_stamp_s = stamp if stamp > 0.0 else self._now_s()
 
+    def _on_target_velocity(self, msg: TwistStamped) -> None:
+        vx = float(msg.twist.linear.x)
+        vy = float(msg.twist.linear.y)
+        if not (math.isfinite(vx) and math.isfinite(vy)):
+            return
+        stamp = _stamp_seconds(msg.header)
+        if stamp <= 0.0:
+            stamp = self._now_s()
+        self.target_velocity_source = (
+            max(-2.0, min(2.0, vx)),
+            max(-2.0, min(2.0, vy)),
+        )
+        self.target_velocity_stamp_s = stamp
+
     def _on_target(self, msg: PoseStamped) -> None:
         x = float(msg.pose.position.x)
         y = float(msg.pose.position.y)
@@ -220,23 +263,37 @@ class FollowController(Node):
         stamp = _stamp_seconds(msg.header)
         if stamp <= 0.0:
             stamp = self._now_s()
-        previous = self._last_target_for_velocity
-        if previous is not None:
-            prev_x, prev_y, prev_stamp = previous
-            dt = stamp - prev_stamp
-            if 0.005 <= dt <= 0.5:
-                raw_vx = (x - prev_x) / dt
-                raw_vy = (y - prev_y) / dt
-                raw_vx = max(-2.0, min(2.0, raw_vx))
-                raw_vy = max(-2.0, min(2.0, raw_vy))
-                alpha = 1.0 - math.exp(-dt / 0.10)
-                old_vx, old_vy = self.target_velocity
-                self.target_velocity = (
-                    old_vx + alpha * (raw_vx - old_vx),
-                    old_vy + alpha * (raw_vy - old_vy),
-                )
-            elif dt > 0.5:
-                self.target_velocity = (0.0, 0.0)
+        use_velocity_topic = (
+            self.target_velocity_source is not None
+            and self.target_velocity_stamp_s is not None
+            and abs(stamp - self.target_velocity_stamp_s) <= 0.30
+        )
+        if use_velocity_topic:
+            raw_vx, raw_vy = self.target_velocity_source
+            alpha = 1.0 - math.exp(-0.05 / self.target_velocity_tau_s)
+            old_vx, old_vy = self.target_velocity
+            self.target_velocity = (
+                old_vx + alpha * (raw_vx - old_vx),
+                old_vy + alpha * (raw_vy - old_vy),
+            )
+        else:
+            previous = self._last_target_for_velocity
+            if previous is not None:
+                prev_x, prev_y, prev_stamp = previous
+                dt = stamp - prev_stamp
+                if 0.005 <= dt <= 0.5:
+                    raw_vx = (x - prev_x) / dt
+                    raw_vy = (y - prev_y) / dt
+                    raw_vx = max(-2.0, min(2.0, raw_vx))
+                    raw_vy = max(-2.0, min(2.0, raw_vy))
+                    alpha = 1.0 - math.exp(-dt / self.target_velocity_tau_s)
+                    old_vx, old_vy = self.target_velocity
+                    self.target_velocity = (
+                        old_vx + alpha * (raw_vx - old_vx),
+                        old_vy + alpha * (raw_vy - old_vy),
+                    )
+                elif dt > 0.5:
+                    self.target_velocity = (0.0, 0.0)
         self._last_target_for_velocity = (x, y, stamp)
         self.target_pose = (x, y, yaw)
         self.target_stamp_s = stamp

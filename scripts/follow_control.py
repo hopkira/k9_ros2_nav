@@ -184,6 +184,9 @@ class FollowMotionConfig:
     footprint_half_length_m: float = 0.525
     footprint_half_width_m: float = 0.245
     person_safety_margin_m: float = 0.12
+    turn_safety_margin_m: float = 0.0
+    person_brake_clearance_m: float = 0.0
+    moving_heading_limit_rad: float = 0.0
     person_avoid_gain_s_inv: float = 1.5
     person_avoid_max_speed_mps: float = 1.0
     # Around-target voice-turn arcs (TURN_LEFT/RIGHT while at heel).
@@ -658,17 +661,32 @@ class FollowVelocityController:
                         mode_note = "arrived"
                 else:
                     angle_to_heel = math.atan2(dy0, dx0)
-                    heading_error = normalise_angle(
-                        angle_to_heel - robot_yaw
+                    goal_yaw_error = normalise_angle(
+                        self.goal_yaw - robot_yaw
                     )
-                    target_w = self._clamp(
-                        cfg.heading_gain_s_inv * heading_error,
-                        angular_limit,
+                    gx_base, gy_base = world_to_base(
+                        self.goal_x, self.goal_y,
+                        robot_x, robot_y, robot_yaw,
                     )
-                    if abs(heading_error) > cfg.rotate_in_place_threshold_rad:
-                        target_v = 0.0
-                        mode_note = "rotate_to_heel"
-                    else:
+                    # After an emergency stop or target stop K9 can overshoot
+                    # slightly beyond the right-hand heel. Rotating in place
+                    # beside the person sweeps the 1.05 m footprint toward
+                    # them; reverse to the heel while keeping heading instead.
+                    if (
+                        gx_base < -0.05
+                        and distance <= 1.20
+                        and abs(goal_yaw_error) <= 0.60
+                    ):
+                        reverse_heading = normalise_angle(
+                            angle_to_heel - math.pi
+                        )
+                        heading_error = normalise_angle(
+                            reverse_heading - robot_yaw
+                        )
+                        target_w = self._clamp(
+                            cfg.heading_gain_s_inv * heading_error,
+                            angular_limit,
+                        )
                         brake_speed = math.sqrt(max(
                             0.0,
                             2.0 * cfg.max_decel_mps2
@@ -679,18 +697,54 @@ class FollowVelocityController:
                             cfg.position_gain_s_inv * distance,
                             brake_speed,
                         )
-                        target_v = approach_speed * max(
+                        target_v = -approach_speed * max(
                             0.0, math.cos(heading_error)
                         )
+                        mode_note = "reverse_to_heel"
+                    else:
+                        heading_error = normalise_angle(
+                            angle_to_heel - robot_yaw
+                        )
+                        target_w = self._clamp(
+                            cfg.heading_gain_s_inv * heading_error,
+                            angular_limit,
+                        )
+                        if (
+                            abs(heading_error)
+                            > cfg.rotate_in_place_threshold_rad
+                        ):
+                            target_v = 0.0
+                            mode_note = "rotate_to_heel"
+                        else:
+                            brake_speed = math.sqrt(max(
+                                0.0,
+                                2.0 * cfg.max_decel_mps2
+                                * max(0.0, distance - cfg.arrival_radius_m),
+                            ))
+                            approach_speed = min(
+                                speed_limit,
+                                cfg.position_gain_s_inv * distance,
+                                brake_speed,
+                            )
+                            target_v = approach_speed * max(
+                                0.0, math.cos(heading_error)
+                            )
             else:
                 # Moving heel: match target velocity with a position
                 # correction and steer along the resulting velocity vector.
                 mode_note = "moving"
                 vx_des = self.goal_vx_mps + cfg.position_gain_s_inv * dx
                 vy_des = self.goal_vy_mps + cfg.position_gain_s_inv * dy
+                turn_activity = min(
+                    1.0, abs(self.goal_wz_radps) / 0.50
+                )
+                safety_margin = (
+                    cfg.person_safety_margin_m
+                    + turn_activity * cfg.turn_safety_margin_m
+                )
                 if (
                     person_clearance is not None
-                    and person_clearance < cfg.person_safety_margin_m
+                    and person_clearance < safety_margin
                 ):
                     away_x = robot_x - person_x
                     away_y = robot_y - person_y
@@ -706,7 +760,7 @@ class FollowVelocityController:
                         push = min(
                             cfg.person_avoid_max_speed_mps,
                             cfg.person_avoid_gain_s_inv
-                            * (cfg.person_safety_margin_m - person_clearance),
+                            * (safety_margin - person_clearance),
                         )
                         vx_des += push * away_x / away_norm
                         vy_des += push * away_y / away_norm
@@ -717,6 +771,14 @@ class FollowVelocityController:
                     desired_heading = math.atan2(vy_des, vx_des)
                 else:
                     desired_heading = self.goal_yaw
+                if cfg.moving_heading_limit_rad > 0.0:
+                    rel = normalise_angle(
+                        desired_heading - self.goal_yaw
+                    )
+                    rel = self._clamp(rel, cfg.moving_heading_limit_rad)
+                    desired_heading = normalise_angle(
+                        self.goal_yaw + rel
+                    )
                 heading_error = normalise_angle(
                     desired_heading - robot_yaw
                 )
@@ -724,6 +786,18 @@ class FollowVelocityController:
                 if abs(heading_error) > cfg.heading_scale_threshold_rad:
                     scale = 0.0
                 target_v = min(speed_limit, desired_speed) * scale
+                if (
+                    person_clearance is not None
+                    and cfg.person_brake_clearance_m > 0.0
+                ):
+                    brake_scale = max(
+                        0.0,
+                        min(
+                            1.0,
+                            person_clearance / cfg.person_brake_clearance_m,
+                        ),
+                    )
+                    target_v *= brake_scale
                 target_w = self._clamp(
                     cfg.heading_gain_s_inv * heading_error
                     + self.goal_wz_radps,

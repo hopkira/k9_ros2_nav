@@ -14,7 +14,7 @@ collision_monitor:
     source_timeout: 0.5
     stop_pub_timeout: 1.0
 
-    polygons: ["FootprintApproach"]
+    polygons: ["FootprintApproach", "FootprintStop"]
 
     FootprintApproach:
       type: polygon
@@ -28,6 +28,18 @@ collision_monitor:
       min_points: 1
       enabled: true
 
+    # Hard stop for a nearby obstacle that has entered the approach envelope;
+    # the co-following person is masked from the LD06 input while following.
+    FootprintStop:
+      type: polygon
+      action_type: stop
+      points: "[[1.15, 0.33],
+                [1.15, -0.33],
+                [-0.60, -0.33],
+                [-0.60, 0.33]]"
+      min_points: 1
+      enabled: true
+
     observation_sources:
       - scan
       - oak
@@ -36,7 +48,7 @@ collision_monitor:
 
     scan:
       type: scan
-      topic: /scan
+      topic: /k9/safety_scan
       source_timeout: 0.5
 
     oak:

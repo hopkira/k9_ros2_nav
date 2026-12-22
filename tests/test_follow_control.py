@@ -144,6 +144,22 @@ class FollowVelocityControllerTest(unittest.TestCase):
         self.assertEqual((v2, w2), (0.0, 0.0))
         self.assertEqual(debug2['mode'], 'arrived')
 
+    def test_overshot_heel_reverses_instead_of_spinning_near_person(self):
+        motion = FollowMotionConfig(
+            position_gain_s_inv=2.2,
+            heading_gain_s_inv=3.2,
+            max_accel_mps2=100.0,
+            max_decel_mps2=4.0,
+        )
+        c = FollowVelocityController(motion)
+        c.set_goal(0.0, 0.0, 0.0, 1.0)
+        v, w, debug = c.step(
+            1.1, 0.5, 0.0, 0.0, 'HEEL_HOLD', self._risk()
+        )
+        self.assertLess(v, 0.0)
+        self.assertAlmostEqual(w, 0.0, places=6)
+        self.assertEqual(debug['mode'], 'reverse_to_heel')
+
     def test_moving_heel_uses_feedforward_and_speed_limit(self):
         c = FollowVelocityController(FollowMotionConfig(
             position_gain_s_inv=0.0,
@@ -189,6 +205,30 @@ class FollowVelocityControllerTest(unittest.TestCase):
         self.assertTrue(dbg['person_avoid_active'])
         self.assertLess(dbg['person_clearance_m'], 0.0)
         self.assertLess(w1, w0 - 0.02)
+
+    def test_person_clearance_brake_reduces_forward_speed(self):
+        motion = FollowMotionConfig(
+            position_gain_s_inv=0.0,
+            heading_gain_s_inv=2.0,
+            person_safety_margin_m=0.0,
+            person_brake_clearance_m=0.20,
+            max_accel_mps2=100.0,
+        )
+        baseline = FollowVelocityController(motion)
+        braked = FollowVelocityController(motion)
+        for c in (baseline, braked):
+            c.set_goal(0.0, 0.0, 0.0, 1.0)
+            c.set_goal(0.2, 0.0, 0.0, 1.2)
+        risk = self._risk()
+        v_plain, _, _ = baseline.step(1.3, 0.0, 0.0, 0.0, 'FOLLOW', risk)
+        v_near, _, debug = braked.step(
+            1.3, 0.0, 0.0, 0.0, 'FOLLOW', risk,
+            person_pose=(0.0, 0.65),
+        )
+        self.assertGreater(v_plain, 0.0)
+        self.assertGreater(v_near, 0.0)
+        self.assertLess(v_near, v_plain)
+        self.assertLess(debug['person_clearance_m'], 0.20)
 
     def test_goal_timeout_and_stale_scan_brake_to_zero(self):
         c = FollowVelocityController(FollowMotionConfig(

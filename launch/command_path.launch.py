@@ -27,6 +27,19 @@ def generate_launch_description():
             description='Collision Monitor YAML configuration file.',
         ),
         DeclareLaunchArgument(
+            'collision_scan_input_topic',
+            default_value='/scan',
+            description=(
+                'Input LaserScan for the Collision Monitor follow-target '
+                'masking filter.'
+            ),
+        ),
+        DeclareLaunchArgument(
+            'collision_scan_output_topic',
+            default_value='/k9/safety_scan',
+            description='Filtered LaserScan topic consumed by Collision Monitor.',
+        ),
+        DeclareLaunchArgument(
             'gate_startup_timeout_s',
             default_value='2.0',
             description=(
@@ -41,6 +54,16 @@ def generate_launch_description():
                  'startup_timeout_s': ParameterValue(
                      LaunchConfiguration('gate_startup_timeout_s'),
                      value_type=float,
+                 ),
+             }]),
+        Node(package='k9_ros2_nav', executable='collision_scan_filter',
+             name='collision_scan_filter',
+             parameters=[use_sim_time, {
+                 'input_scan_topic': LaunchConfiguration(
+                     'collision_scan_input_topic'
+                 ),
+                 'output_scan_topic': LaunchConfiguration(
+                     'collision_scan_output_topic'
                  ),
              }]),
         Node(package='twist_mux', executable='twist_mux', name='twist_mux',

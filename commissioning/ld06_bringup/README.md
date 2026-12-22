@@ -65,10 +65,23 @@ The checker is a transport sanity check, not a navigation acceptance test.
 ## Configurable self-return filter
 
 The main launch publishes `/scan`, with returns below `self_return_range_m`
-(default 0.20 m) replaced by NaN. `/scan_raw` is preserved. The output
-`range_min` is at least the cutoff; headers, scan geometry, timing, intensities
-and all other ranges are preserved. This is a proximity mask, not evidence of
-clearance behind K9's buttons/panel.
+(default 0.20 m) replaced by NaN, and the measured forward LD06 blind wedge
+replaced by NaN. `/scan_raw` is preserved. The output `range_min` is at least
+the cutoff; headers, scan geometry, timing, intensities and all other ranges are
+preserved. This is a proximity/occlusion mask, not evidence of clearance
+behind K9's buttons/panel.
+
+Survey_006 measured the real forward blind wedge in `base_laser` at roughly
+`-58.7 deg` to `+47.6 deg` around `+x` (about 106 deg wide). These defaults
+are applied to both the physical robot and the simulator, so neither can treat
+that sector as clear from LD06 alone. The defaults can be adjusted if the
+physical head/panel mounting changes:
+
+```bash
+ros2 launch k9_ros2_nav ld06_filter.launch.py \
+  forward_occlusion_start_deg:=-58.7 forward_occlusion_end_deg:=47.6
+ros2 launch k9_ros2_nav ld06_filter.launch.py forward_occlusion_enabled:=false
+```
 
 The cutoff is configurable without editing code or YAML:
 
